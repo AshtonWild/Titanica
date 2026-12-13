@@ -1,0 +1,46 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# IDE and OS
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.suo
+*.user
+*.pidb
+*.booproj
+*.userprefs
+.DS_Store
+
+# Build output and crash reports
+*.apk
+*.aab
+*.app
+crashlytics-build.properties
+sysinfo.txt
+
+# Local Claude settings
+.claude/settings.local.json
+
+# Unity Asset Store packs: their license doesn't allow public sharing.
+# Import them from the Asset Store into these same folders (see README).
+/Assets/Rallba/
+/Assets/Rallba.meta
+/Assets/Advance Studios/
+/Assets/Advance Studios.meta
+/Assets/Mountain Terrain rocks and tree/
+/Assets/Mountain Terrain rocks and tree.meta
+/Assets/ithappy/
+/Assets/ithappy.meta
+/Assets/SimpleHands/
+/Assets/SimpleHands.meta
