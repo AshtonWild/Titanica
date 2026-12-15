@@ -253,6 +253,14 @@ namespace Titanica
 
         void Start()
         {
+            // In a built game, animals already in the scene can wake before the ground's
+            // NavMesh is loaded and fail to land on it. By Start it is loaded: try again.
+            if (_agent.enabled && !_agent.isOnNavMesh)
+            {
+                _agent.enabled = false;
+                _agent.enabled = true;
+            }
+
             _agent.speed = speed * UnityEngine.Random.Range(0.92f, 1.08f);
             _agent.acceleration = 18f;
             _agent.angularSpeed = 360f;
