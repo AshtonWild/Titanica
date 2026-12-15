@@ -4,6 +4,8 @@
 
 **Be the giant. Or be the mage who sends the army.**
 
+**[Download for Mac](https://github.com/AshtonWild/Titanica/releases/latest)** (Apple Silicon and Intel). The release page explains how to open it the first time and how to play online with a friend.
+
 Titanica is a first-person giant game made in Unity 6. You are a huge chained ogre standing outside a castle in the mountains, and armies of wobbly skeletons, werewolves, rock golems and wild animals pour out of the gate to bring you down. Fight them with your bare hands:
 - slam them into piles of bones
 - grab one and crush it
