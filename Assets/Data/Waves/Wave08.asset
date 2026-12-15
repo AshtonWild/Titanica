@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f660675a0c454329b6486f78059ae82, type: 3}
+  m_Name: Wave08
+  m_EditorClassIdentifier: Assembly-CSharp::Titanica.WaveDefinition
+  banner: FANG AND STONE
+  spawnInterval: 0.35
+  earthGolem: 0
+  groups:
+  - prefab: {fileID: 5295939370364305395, guid: b627a9692f6f645e2900eb8c06da5b17, type: 3}
+    count: 4
+    cluster: 0
+  - prefab: {fileID: 8205914704150909138, guid: 48e889c7f94b1481fa01b9eafad65da8, type: 3}
+    count: 2
+    cluster: 0
+  - prefab: {fileID: 2261933187690360814, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
+    count: 4
+    cluster: 0

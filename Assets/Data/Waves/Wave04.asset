@@ -12,12 +12,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f660675a0c454329b6486f78059ae82, type: 3}
   m_Name: Wave04
   m_EditorClassIdentifier: Assembly-CSharp::Titanica.WaveDefinition
-  banner: THE CHARGE
-  spawnInterval: 0.3
+  banner: THEY BROUGHT STEEL
+  spawnInterval: 0.34
+  earthGolem: 0
   groups:
-  - prefab: {fileID: 1942896541892274232, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
-    count: 5
+  - prefab: {fileID: 7790360525835992370, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
+    count: 4
     cluster: 0
-  - prefab: {fileID: 5132247626162215921, guid: 5d12a788808fd4b80a1036e1938b2ea0, type: 3}
-    count: 3
+  - prefab: {fileID: 2261933187690360814, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
+    count: 4
     cluster: 0

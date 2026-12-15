@@ -53,7 +53,8 @@ namespace Titanica
 
 
         public bool IsActive { get; private set; }
-        public bool IsBusy => _phase != Phase.Follow;
+        // Recovering counts as free: a new move can start before the hand is fully back. No cooldowns.
+        public bool IsBusy => _phase != Phase.Follow && _phase != Phase.Recover;
         public bool IsHolding => _phase == Phase.Hold;
         public bool IsJuggling => _phase == Phase.Juggle;
 
@@ -160,6 +161,7 @@ namespace Titanica
         Vector3 _wristVelocity;
 
         Enemy _target;
+        GolemPart _part;
         float _phaseStarted;
         float _phaseUntil;
         bool _snapped;
@@ -306,8 +308,10 @@ namespace Titanica
             if (_phase != Phase.Follow || !IsActive || !_hasPoint)
                 return;
 
-            _target = FindTarget(_groundPoint, grabRadius);
-            Begin(Phase.Flick, _target != null ? 0.55f : 0.3f);
+            // A golem part under the crosshair wins: the flick is the only thing that knocks them loose.
+            _part = GolemPart.Aimed(AimRay(), transform.parent != null ? transform.parent.position : transform.position);
+            _target = _part != null ? null : FindTarget(_groundPoint, grabRadius);
+            Begin(Phase.Flick, _part != null ? 0.9f : _target != null ? 0.55f : 0.3f);
             _snapped = false;
         }
 
@@ -523,10 +527,11 @@ namespace Titanica
             CombatEvents.RaiseJuggleDropped(count);
         }
 
+        /// <summary>Moves have no cooldown: the next one can start the moment this one is done.</summary>
         void EndMove(float cooldown)
         {
             _phase = Phase.Recover;
-            _cooldownUntil = Time.time + cooldown;
+            _cooldownUntil = Time.time;
             _velocity = Vector3.zero;
         }
 
@@ -551,6 +556,28 @@ namespace Titanica
             }
 
             return best;
+        }
+
+        Ray AimRay()
+        {
+            if (_camera == null)
+                _camera = Camera.main;
+            return _camera != null
+                ? _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f))
+                : new Ray(transform.position, FlatForward());
+        }
+
+        /// <summary>
+        /// A rock coming at the titan's face: the hand whips up to the spot and swats it.
+        /// Pure show; the rock decides for itself that it was blocked.
+        /// </summary>
+        public void Bat(Vector3 point)
+        {
+            if (_phase == Phase.Hold || _phase == Phase.Juggle)
+                return;
+            transform.position = Vector3.Lerp(transform.position, point, 0.75f);
+            _velocity = (point - transform.position) * 4f;
+            _wristVelocity += new Vector3(-300f, 0f, 0f);
         }
 
         Vector3 AimDirection()
@@ -927,14 +954,22 @@ namespace Titanica
             SetPose(FlickLoaded, 1.8f);
             Vector3 forward = FlatForward();
             bool hasTarget = _target != null && _target.IsAlive && !_target.IsHeld;
+            bool hasPart = _part != null && _part.Attached;
+            if (hasPart)
+            {
+                // Aim the flick along the line of sight, from just in front of the part.
+                forward = AimDirection();
+            }
 
             // Line the middle knuckle up just behind the target, low, so the nail swings straight through it.
             Vector3 knuckle = _middleKnuckle != null ? _middleKnuckle.position : transform.position;
-            Vector3 wanted = hasTarget
+            Vector3 wanted = hasPart
+                ? _part.ClosestPoint(transform.position) - forward * 1.2f
+                : hasTarget
                 ? _target.BodyPosition - forward * 0.7f + Vector3.up * 0.15f
                 : hover - Vector3.up * 1.2f;
             Vector3 aim = wanted - (knuckle - transform.position);
-            transform.position = Vector3.MoveTowards(transform.position, aim, 55f * Time.deltaTime);
+            transform.position = Vector3.MoveTowards(transform.position, aim, (hasPart ? 80f : 55f) * Time.deltaTime);
 
             // The thumb has to be loaded for a moment before it can let go. The tremble sells the tension.
             float loaded = Time.time - _phaseStarted;
@@ -950,6 +985,15 @@ namespace Titanica
             SnapCurl(Thumb, 0.3f);
             _wristVelocity += new Vector3(-260f, 0f, 0f);
 
+            if (hasPart)
+            {
+                GolemPart part = _part;
+                _part = null;
+                part.KnockOff(forward);
+                return;
+            }
+
+            _part = null;
             if (!hasTarget)
             {
                 _target = null;
@@ -1053,6 +1097,7 @@ namespace Titanica
         {
             Struck.Clear();
             float ring = clapRadius * 3.2f;
+            EarthGolem.BonkNear(_clapCenter, ring);
             int count = Physics.OverlapSphereNonAlloc(_clapCenter, ring, Hits, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
@@ -1154,7 +1199,7 @@ namespace Titanica
         void Land()
         {
             _phase = Phase.Recover;
-            _cooldownUntil = Time.time + smashCooldown;
+            _cooldownUntil = Time.time;
             _velocity = Vector3.zero;
             transform.localScale = new Vector3(_restScale.x * 1.3f, _restScale.y * 0.6f, _restScale.z * 1.3f);
             _wristVelocity += new Vector3(-260f, 0f, 0f);
@@ -1200,6 +1245,7 @@ namespace Titanica
                 body.AddExplosionForce(smashForce * 0.25f, _groundPoint, outer, 1.2f, ForceMode.Impulse);
             }
 
+            EarthGolem.BonkNear(_groundPoint, outer);
             Impacted?.Invoke(_groundPoint);
             CombatEvents.RaiseSlammed(kills);
         }

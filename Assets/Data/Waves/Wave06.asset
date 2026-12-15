@@ -12,18 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f660675a0c454329b6486f78059ae82, type: 3}
   m_Name: Wave06
   m_EditorClassIdentifier: Assembly-CSharp::Titanica.WaveDefinition
-  banner: EVERYTHING AT ONCE
-  spawnInterval: 0.24
+  banner: THE CHARGE
+  spawnInterval: 0.3
+  earthGolem: 0
   groups:
-  - prefab: {fileID: 3838414944489347337, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
-    count: 4
+  - prefab: {fileID: 7790360525835992370, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
+    count: 5
     cluster: 0
-  - prefab: {fileID: 1942896541892274232, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
-    count: 4
-    cluster: 0
-  - prefab: {fileID: 4852381151277830082, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
+  - prefab: {fileID: 6571554210401977344, guid: 5d12a788808fd4b80a1036e1938b2ea0, type: 3}
     count: 3
     cluster: 0
-  - prefab: {fileID: 5132247626162215921, guid: 5d12a788808fd4b80a1036e1938b2ea0, type: 3}
-    count: 3
+  - prefab: {fileID: 5295939370364305395, guid: b627a9692f6f645e2900eb8c06da5b17, type: 3}
+    count: 2
     cluster: 0

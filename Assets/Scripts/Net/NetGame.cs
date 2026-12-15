@@ -127,17 +127,20 @@ namespace Titanica
     {
         public static NetGame Instance { get; private set; }
 
-        [Tooltip("Index matches Versus.Units: minion, rogue, warrior, brute.")]
+        [Tooltip("Index matches Versus.Units: minion, rogue, warrior, brute, werewolf, golem.")]
         public Enemy[] unitPrefabs;
         public GameObject magePrefab;
 
         public readonly NetworkVariable<VersusPhase> Phase = new NetworkVariable<VersusPhase>(VersusPhase.Waiting);
         public readonly NetworkVariable<int> Round = new NetworkVariable<int>(0);
         public readonly NetworkVariable<double> PhaseEnds = new NetworkVariable<double>(0);
-        public readonly NetworkVariable<int> Upgrades = new NetworkVariable<int>(0);
-        /// <summary>Three upgrade ids packed a byte each; 0xFF where the card is empty.</summary>
+        public readonly NetworkVariable<long> Upgrades = new NetworkVariable<long>(0);
+        /// <summary>Four upgrade ids packed a byte each; 0xFF where the card is empty.</summary>
         public readonly NetworkVariable<int> Offer = new NetworkVariable<int>(-1);
-        public readonly NetworkVariable<bool> Picked = new NetworkVariable<bool>(false);
+        /// <summary>Upgrade cards the mage may still take this round.</summary>
+        public readonly NetworkVariable<int> PicksLeft = new NetworkVariable<int>(0);
+        /// <summary>Which of the four cards were taken, a bit each.</summary>
+        public readonly NetworkVariable<int> PickedMask = new NetworkVariable<int>(0);
         public readonly NetworkVariable<int> UnitsLeft = new NetworkVariable<int>(0);
         public readonly NetworkVariable<bool> FireballReady = new NetworkVariable<bool>(false);
         /// <summary>0 still playing, 1 the titan won, 2 the mage won.</summary>
@@ -163,7 +166,8 @@ namespace Titanica
 
         readonly Dictionary<ushort, Enemy> _units = new Dictionary<ushort, Enemy>();
         readonly List<int> _queue = new List<int>();
-        readonly int[] _draft = new int[4];
+        readonly int[] _draft = new int[Versus.Units.Length];
+        float _nextMageKnock;
         ushort _nextUnitId = 1;
         float _nextSpawn;
         float _nextTitanSnap;
@@ -171,7 +175,6 @@ namespace Titanica
         float _lastBolt;
         bool _mageReady;
         bool _roundEnding;
-        float _mageRespawnAt;
         ulong _mageClient = ulong.MaxValue;
         Transform _gate;
 
@@ -203,9 +206,11 @@ namespace Titanica
                 if (GameMode.Mode != PlayMode.Practice)
                     GameMode.Set(PlayMode.Host);
                 GoreFX.Sprayed += OnGore;
+                GiantCards.Drawn += OnCardDrawn;
                 if (Titan != null)
                 {
                     Titan.Died += OnTitanDied;
+                    Titan.BigImpact += OnImpact;
                     if (Titan.leftHand != null)
                         Titan.leftHand.Impacted += OnImpact;
                     if (Titan.rightHand != null)
@@ -241,9 +246,11 @@ namespace Titanica
             if (IsServer)
             {
                 GoreFX.Sprayed -= OnGore;
+                GiantCards.Drawn -= OnCardDrawn;
                 if (Titan != null)
                 {
                     Titan.Died -= OnTitanDied;
+                    Titan.BigImpact -= OnImpact;
                     if (Titan.leftHand != null)
                         Titan.leftHand.Impacted -= OnImpact;
                     if (Titan.rightHand != null)
@@ -274,11 +281,12 @@ namespace Titanica
         public Vector3 MageSpawnPoint()
         {
             if (_gate == null)
-                return new Vector3(0f, 1f, 30f);
+                return new Vector3(0f, 6f, 30f);
             Vector3 p = _gate.position + _gate.forward * 6f + _gate.right * UnityEngine.Random.Range(-3f, 3f);
             if (NavMesh.SamplePosition(p, out var hit, 8f, NavMesh.AllAreas))
                 p = hit.position;
-            return p + Vector3.up * 0.2f;
+            // The mage rides a cloud: start it in the air above the gate.
+            return p + Vector3.up * 6f;
         }
 
         public Quaternion GateFacing()
@@ -361,15 +369,16 @@ namespace Titanica
             Phase.Value = VersusPhase.Draft;
             PhaseEnds.Value = Now + (Round.Value == 1 ? Versus.FirstDraftSeconds : Versus.DraftSeconds);
             FireballReady.Value = false;
-            Picked.Value = false;
+            PicksLeft.Value = Versus.PicksPerRound;
+            PickedMask.Value = 0;
             _mageReady = false;
 
-            // Three different upgrade cards each round.
+            // Four different upgrade cards each round; the mage takes two.
             var pool = new List<int>();
             for (int i = 0; i < Versus.UpgradeCount; i++)
                 pool.Add(i);
             int packed = 0;
-            for (int slot = 0; slot < 3; slot++)
+            for (int slot = 0; slot < Versus.OfferCount; slot++)
             {
                 int pick = UnityEngine.Random.Range(0, pool.Count);
                 packed |= pool[pick] << (slot * 8);
@@ -379,6 +388,24 @@ namespace Titanica
             Offer.Value = packed;
             FitDraft();
             Say("ROUND " + Round.Value + "  ·  THE MAGE IS DRAFTING", false);
+
+            // Meanwhile the titan draws from the goblin court. The bot draws blind and at once.
+            if (GameMode.TitanIsBot)
+                StartCoroutine(BotDraws());
+            else
+                GiantCards.Deal(false);
+        }
+
+        IEnumerator BotDraws()
+        {
+            yield return new WaitForSeconds(3f);
+            GiantCards.AutoPick();
+        }
+
+        void OnCardDrawn(CardDraw draw)
+        {
+            string face = draw.Face == CardFace.King ? "KING" : draw.Face == CardFace.Queen ? "QUEEN" : "JACK";
+            Say("THE TITAN DREW THE GOBLIN " + face + ":  " + draw.Title, true);
         }
 
         void StartBattle()
@@ -387,20 +414,28 @@ namespace Titanica
             if (Versus.DraftCost(_draft, Upgrades.Value) == 0)
                 _draft[0] = Slots;
 
+            GiantCards.ConsumeCurses(out int multiplier, out int cursedWolves);
+            var army = (int[])_draft.Clone();
+            army[Versus.Werewolf] += Versus.FreeWolves(Upgrades.Value) + cursedWolves;
+
             // Weave the army so the big ones are spread through it, not all at the back.
+            // A Goblin Horde curse marches the whole thing out several times over.
             _queue.Clear();
-            var left = (int[])_draft.Clone();
-            bool any = true;
-            while (any)
+            for (int copy = 0; copy < multiplier; copy++)
             {
-                any = false;
-                for (int kind = left.Length - 1; kind >= 0; kind--)
+                var left = (int[])army.Clone();
+                bool any = true;
+                while (any)
                 {
-                    if (left[kind] <= 0)
-                        continue;
-                    _queue.Add(kind);
-                    left[kind]--;
-                    any = true;
+                    any = false;
+                    for (int kind = left.Length - 1; kind >= 0; kind--)
+                    {
+                        if (left[kind] <= 0)
+                            continue;
+                        _queue.Add(kind);
+                        left[kind]--;
+                        any = true;
+                    }
                 }
             }
 
@@ -409,7 +444,13 @@ namespace Titanica
             FireballReady.Value = true;
             _nextSpawn = Time.time + 1f;
             UnitsLeft.Value = _queue.Count;
-            Say("ROUND " + Round.Value + "  ·  HERE THEY COME", false);
+            Werewolf.BleedScale = Versus.Bleed(Upgrades.Value);
+            if (multiplier > 1)
+                Say("GOBLIN HORDE!  " + multiplier + "X THE ARMY", false);
+            else if (cursedWolves > 0)
+                Say("WEREWOLF NIGHT!  THE PACK IS LOOSE", false);
+            else
+                Say("ROUND " + Round.Value + "  ·  HERE THEY COME", false);
         }
 
         /// <summary>Trims the draft to what the slots allow, dropping the priciest units first.</summary>
@@ -440,7 +481,12 @@ namespace Titanica
 
             Say("ROUND " + Round.Value + " SURVIVED", false);
             if (Titan != null)
-                Titan.Heal(Versus.RoundHeal);
+            {
+                if (TitanPowers.Instance != null)
+                    TitanPowers.Instance.HealPercent(Versus.RoundHeal / Mathf.Max(1f, Titan.maxHealth), "ROUND SURVIVED");
+                else
+                    Titan.Heal(Versus.RoundHeal);
+            }
             yield return new WaitForSeconds(3f);
             _roundEnding = false;
             if (Phase.Value == VersusPhase.Battle)
@@ -482,18 +528,19 @@ namespace Titanica
                     break;
 
                 case VersusPhase.Battle:
-                    if (_queue.Count > 0 && Time.time >= _nextSpawn)
-                    {
-                        SpawnFromGate(_queue[0]);
-                        _queue.RemoveAt(0);
-                        _nextSpawn = Time.time + 0.4f;
-                    }
-
                     int alive = 0;
                     foreach (var pair in _units)
                     {
                         if (pair.Value != null && pair.Value.IsAlive)
                             alive++;
+                    }
+
+                    // A horde waits at the gate rather than flooding the field all at once.
+                    if (_queue.Count > 0 && Time.time >= _nextSpawn && alive < Versus.MaxAlive)
+                    {
+                        SpawnFromGate(_queue[0]);
+                        _queue.RemoveAt(0);
+                        _nextSpawn = Time.time + 0.4f;
                     }
 
                     UnitsLeft.Value = alive + _queue.Count;
@@ -540,12 +587,12 @@ namespace Titanica
             holder.SetActive(false);
             Enemy enemy = Instantiate(unitPrefabs[kind], pos, rot, holder.transform);
             enemy.transform.localScale = Vector3.one * Versus.Units[kind].Scale;
-            // "Skeleton" in the name is what tells Enemy to burst into bones.
-            enemy.name = "Skeleton " + Versus.Units[kind].Name;
+            enemy.name = UnitName(kind);
+            enemy.gore = Versus.Units[kind].Skeleton ? Enemy.GoreKind.Bones : Enemy.GoreKind.Purple;
             enemy.Remote = remote;
             if (!remote)
             {
-                int up = Upgrades.Value;
+                long up = Upgrades.Value;
                 enemy.speed *= Versus.SpeedScale(kind, up);
                 enemy.damage *= Versus.DamageScale(kind, up);
                 enemy.armor = Versus.Armor(kind, up);
@@ -617,11 +664,13 @@ namespace Titanica
             }
         }
 
+        static string UnitName(int kind) => "Unit " + Versus.Units[kind].Name;
+
         int KindOf(Enemy e)
         {
             for (int i = 0; i < Versus.Units.Length; i++)
             {
-                if (e.name == "Skeleton " + Versus.Units[i].Name)
+                if (e.name == UnitName(i))
                     return i;
             }
 
@@ -717,7 +766,7 @@ namespace Titanica
             if (_mageClient == ulong.MaxValue)
                 return;
             ImpactRpc(point);
-            HitMageNear(point, 4.4f);
+            KnockMageFrom(point, 6f, 15f);
         }
 
         [Rpc(SendTo.NotServer)]
@@ -725,71 +774,98 @@ namespace Titanica
         {
             if (Titan != null && Titan.dust != null)
                 Titan.dust.PlayAt(point);
+            GameAudio.Boom(point);
             MagePlayer.Local?.ShakeNear(point);
         }
 
         // ---------- The mage (host) ----------
 
+        // The mage rides a cloud and cannot die. A titan hit only sends the cloud tumbling away.
         void CheckMageHits()
         {
             MagePlayer mage = MagePlayer.Instance;
             if (mage == null)
                 return;
-
             if (!mage.Alive.Value)
-            {
-                if (Phase.Value != VersusPhase.Over && Time.time >= _mageRespawnAt)
-                {
-                    mage.Alive.Value = true;
-                    mage.RespawnRpc(MageSpawnPoint(), GateFacing().eulerAngles.y);
-                }
+                mage.Alive.Value = true;
 
-                return;
-            }
-
-            // Stepped on.
+            // Walked into: shoved aside.
             TitanController titan = Titan;
             if (titan != null && titan.IsAlive && titan.PlanarSpeed > 1f)
+                KnockMageFrom(titan.transform.position, 2.8f, 9f);
+        }
+
+        /// <summary>Host: if the mage is within radius of point, its cloud is knocked away from it.</summary>
+        public void KnockMageFrom(Vector3 point, float radius, float force)
+        {
+            if (!IsSpawned || !IsServer || Time.time < _nextMageKnock)
+                return;
+            MagePlayer mage = MagePlayer.Instance;
+            if (mage == null)
+                return;
+            Vector3 away = mage.transform.position - point;
+            if (away.magnitude > radius)
+                return;
+            away.y = 0f;
+            away = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.forward;
+            _nextMageKnock = Time.time + 0.4f;
+            mage.KnockRpc(away * force + Vector3.up * force * 0.35f);
+            Say("SWATTED!", true);
+        }
+
+        // ---------- Titan powers, shown on the mage's screen ----------
+
+        public void HostRoar(Vector3 at)
+        {
+            if (IsSpawned && IsServer && _mageClient != ulong.MaxValue)
+                RoarRpc(at);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        void RoarRpc(Vector3 at)
+        {
+            // The mage sees the whole scream from outside: head back, sound rings, breath.
+            RoarFX.Play(Titan, false, () =>
             {
-                Vector3 a = mage.transform.position;
-                Vector3 b = titan.transform.position;
-                if (new Vector2(a.x - b.x, a.z - b.z).magnitude < 2.6f && a.y < b.y + 2f)
-                    KillMage("SQUASHED UNDERFOOT");
-            }
+                GameAudio.Roar(at + Vector3.up * 7f);
+                MagePlayer.Local?.ShakeNear(at);
+            });
         }
 
-        void HitMageNear(Vector3 point, float radius)
+        public void HostRage(bool on)
         {
-            MagePlayer mage = MagePlayer.Instance;
-            if (mage == null || !mage.Alive.Value)
-                return;
-            Vector3 p = mage.transform.position;
-            if (new Vector2(p.x - point.x, p.z - point.z).magnitude <= radius && p.y < point.y + 3.5f)
-                KillMage("THE MAGE GOT FLATTENED");
+            if (IsSpawned && IsServer && _mageClient != ulong.MaxValue)
+                RageRpc(on);
         }
 
-        void KillMage(string line)
+        [Rpc(SendTo.NotServer)]
+        void RageRpc(bool on)
         {
-            MagePlayer mage = MagePlayer.Instance;
-            if (mage == null || !mage.Alive.Value)
-                return;
-            mage.Alive.Value = false;
-            _mageRespawnAt = Time.time + Versus.RespawnSeconds;
-            GoreFX.Burst(mage.transform.position + Vector3.up * 1f, Enemy.GoreKind.Bones, 1f, Vector3.up * 4f);
-            Say(line, true);
+            if (Titan != null)
+                GameAudio.RageLoop(on, Titan.transform);
+        }
+
+        public void HostBoulder(Vector3 from, Vector3 velocity)
+        {
+            if (IsSpawned && IsServer && _mageClient != ulong.MaxValue)
+                BoulderRpc(from, velocity);
+        }
+
+        [Rpc(SendTo.NotServer)]
+        void BoulderRpc(Vector3 from, Vector3 velocity)
+        {
+            Boulder.Launch(from, velocity, false);
         }
 
         // ---------- Mage → host ----------
 
         [Rpc(SendTo.Server)]
-        public void DraftRpc(int minions, int rogues, int warriors, int brutes)
+        public void DraftRpc(ulong army)
         {
             if (Phase.Value != VersusPhase.Draft)
                 return;
-            _draft[0] = Mathf.Max(0, minions);
-            _draft[1] = Mathf.Max(0, rogues);
-            _draft[2] = Mathf.Max(0, warriors);
-            _draft[3] = Mathf.Max(0, brutes);
+            for (int i = 0; i < _draft.Length; i++)
+                _draft[i] = Versus.UnpackArmy(army, i);
             FitDraft();
         }
 
@@ -803,13 +879,16 @@ namespace Titanica
         [Rpc(SendTo.Server)]
         public void PickUpgradeRpc(int slot)
         {
-            if (Phase.Value != VersusPhase.Draft || Picked.Value || slot < 0 || slot > 2)
+            if (Phase.Value != VersusPhase.Draft || PicksLeft.Value <= 0 || slot < 0 || slot >= Versus.OfferCount)
+                return;
+            if ((PickedMask.Value & (1 << slot)) != 0)
                 return;
             int id = OfferAt(slot);
             if (id < 0)
                 return;
             Upgrades.Value = Versus.AddLevel(Upgrades.Value, (Versus.Upgrade)id);
-            Picked.Value = true;
+            PickedMask.Value |= 1 << slot;
+            PicksLeft.Value--;
             Say(Versus.UpgradeNames[id], true);
         }
 
@@ -817,7 +896,7 @@ namespace Titanica
         public void CastRpc(SpellKind kind, int spellId, Vector3 origin, Vector3 direction)
         {
             MagePlayer mage = MagePlayer.Instance;
-            if (mage == null || !mage.Alive.Value || Phase.Value == VersusPhase.Over || direction.sqrMagnitude < 0.01f)
+            if (mage == null || Phase.Value == VersusPhase.Over || direction.sqrMagnitude < 0.01f)
             {
                 SpellEndRpc(spellId, origin);
                 return;
@@ -874,7 +953,9 @@ namespace Titanica
             }
             else
             {
+                // Lightning: no damage, just a flash in the titan's eyes.
                 titan.ApplyDamage(Versus.BoltDamage);
+                titan.Blind(Versus.Blind(Upgrades.Value));
             }
         }
 

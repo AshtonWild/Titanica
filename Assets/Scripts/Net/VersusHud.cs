@@ -21,11 +21,12 @@ namespace Titanica
 
         RectTransform _draft;
         TMP_Text _slots;
-        TMP_Text[] _counts = new TMP_Text[4];
-        TMP_Text[] _costs = new TMP_Text[4];
-        Button[] _cards = new Button[3];
-        TMP_Text[] _cardText = new TMP_Text[3];
-        Image[] _cardImage = new Image[3];
+        TMP_Text[] _counts = new TMP_Text[Versus.Units.Length];
+        TMP_Text[] _costs = new TMP_Text[Versus.Units.Length];
+        Button[] _cards = new Button[Versus.OfferCount];
+        TMP_Text[] _cardText = new TMP_Text[Versus.OfferCount];
+        Image[] _cardImage = new Image[Versus.OfferCount];
+        TMP_Text _pickLabel;
         Button _ready;
         TMP_Text _draftTimer;
 
@@ -39,7 +40,7 @@ namespace Titanica
         TMP_Text _overTitle;
         TMP_Text _overSub;
 
-        readonly int[] _army = new int[4];
+        readonly int[] _army = new int[Versus.Units.Length];
         int _sentRound = -1;
         bool _readySent;
         Coroutine _bannerRoutine;
@@ -114,7 +115,7 @@ namespace Titanica
 
         void BuildDraft(Transform root)
         {
-            _draft = UiKit.Rect(root, "Draft", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(1500f, 760f));
+            _draft = UiKit.Rect(root, "Draft", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -30f), new Vector2(1560f, 900f));
             UiKit.Panel(_draft, UiKit.Ink);
 
             RectTransform title = UiKit.Rect(_draft, "Title", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(1400f, 70f));
@@ -125,40 +126,40 @@ namespace Titanica
             _slots = UiKit.Label(slots, "", 34f, UiKit.Gold, TextAlignmentOptions.Left, true);
 
             // Units, left column.
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Versus.Units.Length; i++)
             {
                 int kind = i;
                 Versus.Unit unit = Versus.Units[i];
-                RectTransform row = UiKit.Rect(_draft, unit.Name, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -120f - i * 128f), new Vector2(820f, 112f));
+                RectTransform row = UiKit.Rect(_draft, unit.Name, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -112f - i * 106f), new Vector2(840f, 96f));
                 UiKit.Panel(row, new Color(1f, 1f, 1f, 0.06f));
-                RectTransform name = UiKit.Rect(row, "Name", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -10f), new Vector2(400f, 50f));
-                UiKit.Label(name, unit.Name, 38f, UiKit.Parchment, TextAlignmentOptions.Left, true);
-                RectTransform blurb = UiKit.Rect(row, "Blurb", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 10f), new Vector2(470f, 46f));
-                UiKit.Label(blurb, unit.Blurb, 22f, new Color(1f, 1f, 1f, 0.65f), TextAlignmentOptions.Left);
-                RectTransform cost = UiKit.Rect(row, "Cost", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(250f, -16f), new Vector2(290f, 44f));
+                RectTransform name = UiKit.Rect(row, "Name", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -6f), new Vector2(400f, 46f));
+                UiKit.Label(name, unit.Name, 34f, kind >= Versus.Werewolf ? UiKit.Gold : UiKit.Parchment, TextAlignmentOptions.Left, true);
+                RectTransform blurb = UiKit.Rect(row, "Blurb", new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(24f, 6f), new Vector2(500f, 40f));
+                UiKit.Label(blurb, unit.Blurb, 21f, new Color(1f, 1f, 1f, 0.65f), TextAlignmentOptions.Left);
+                RectTransform cost = UiKit.Rect(row, "Cost", new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(270f, -12f), new Vector2(290f, 40f));
                 _costs[i] = UiKit.Label(cost, "", 24f, UiKit.Gold, TextAlignmentOptions.Left);
                 _costs[i].textWrappingMode = TextWrappingModes.NoWrap;
 
-                UiKit.Button(row, "−", new Vector2(1f, 0.5f), new Vector2(-250f, 0f), new Vector2(80f, 80f), new Color(0.3f, 0.12f, 0.1f), () => Change(kind, -1), 52f);
-                RectTransform count = UiKit.Rect(row, "Count", new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-160f, 0f), new Vector2(100f, 80f));
-                _counts[i] = UiKit.Label(count, "0", 56f, UiKit.Parchment, TextAlignmentOptions.Center, true);
-                UiKit.Button(row, "+", new Vector2(1f, 0.5f), new Vector2(-70f, 0f), new Vector2(80f, 80f), new Color(0.2f, 0.32f, 0.14f), () => Change(kind, 1), 52f);
+                UiKit.Button(row, "−", new Vector2(1f, 0.5f), new Vector2(-250f, 0f), new Vector2(76f, 76f), new Color(0.3f, 0.12f, 0.1f), () => Change(kind, -1), 52f);
+                RectTransform count = UiKit.Rect(row, "Count", new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(-160f, 0f), new Vector2(100f, 76f));
+                _counts[i] = UiKit.Label(count, "0", 52f, UiKit.Parchment, TextAlignmentOptions.Center, true);
+                UiKit.Button(row, "+", new Vector2(1f, 0.5f), new Vector2(-70f, 0f), new Vector2(76f, 76f), new Color(0.2f, 0.32f, 0.14f), () => Change(kind, 1), 52f);
             }
 
             // Upgrade cards, right column.
-            RectTransform pick = UiKit.Rect(_draft, "PickLabel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -110f), new Vector2(560f, 44f));
-            UiKit.Label(pick, "PICK ONE UPGRADE", 28f, UiKit.Gold, TextAlignmentOptions.Center, true);
-            for (int i = 0; i < 3; i++)
+            RectTransform pick = UiKit.Rect(_draft, "PickLabel", new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -104f), new Vector2(580f, 44f));
+            _pickLabel = UiKit.Label(pick, "PICK TWO UPGRADES", 28f, UiKit.Gold, TextAlignmentOptions.Center, true);
+            for (int i = 0; i < Versus.OfferCount; i++)
             {
                 int slot = i;
-                Button card = UiKit.Button(_draft, "", new Vector2(1f, 1f), new Vector2(-320f, -220f - i * 140f), new Vector2(560f, 124f), new Color(0.3f, 0.18f, 0.45f), () => Pick(slot), 26f);
+                Button card = UiKit.Button(_draft, "", new Vector2(1f, 1f), new Vector2(-330f, -200f - i * 132f), new Vector2(580f, 118f), new Color(0.3f, 0.18f, 0.45f), () => Pick(slot), 26f);
                 _cards[i] = card;
                 _cardImage[i] = card.GetComponent<Image>();
                 _cardText[i] = card.GetComponentInChildren<TMP_Text>();
                 _cardText[i].margin = new Vector4(20f, 8f, 20f, 8f);
             }
 
-            _ready = UiKit.Button(_draft, "MARCH!", new Vector2(0.5f, 0f), new Vector2(0f, 64f), new Vector2(460f, 92f), new Color(0.5f, 0.18f, 0.1f), Ready, 48f);
+            _ready = UiKit.Button(_draft, "MARCH!", new Vector2(0.5f, 0f), new Vector2(0f, 58f), new Vector2(460f, 88f), new Color(0.5f, 0.18f, 0.1f), Ready, 48f);
             _draft.gameObject.SetActive(false);
         }
 
@@ -235,9 +236,7 @@ namespace Titanica
             string center = "";
             if (titan != null && titan.IsStunned && phase != VersusPhase.Over)
                 center = GameMode.IsMage ? "TITAN STUNNED — " + titan.StunLeft.ToString("0.0") : "STUNNED!  " + titan.StunLeft.ToString("0.0");
-            if (GameMode.IsMage && mage != null && !mage.Alive.Value && phase != VersusPhase.Over)
-                center = "SQUASHED!  back on your feet soon…";
-            else if (!GameMode.IsMage && phase == VersusPhase.Draft)
+            if (!GameMode.IsMage && phase == VersusPhase.Draft && !GiantCards.Open)
                 center = "the mage is drafting…";
             _center.text = center;
 
@@ -266,27 +265,31 @@ namespace Titanica
                     Send();
                 }
 
-                int ups = _game.Upgrades.Value;
+                long ups = _game.Upgrades.Value;
                 int used = Versus.DraftCost(_army, ups);
                 _slots.text = "SLOTS  " + used + " / " + _game.Slots;
                 _draftTimer.text = Clock(_game.PhaseLeft);
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < Versus.Units.Length; i++)
                 {
                     _counts[i].text = _army[i].ToString();
                     int armor = Versus.Armor(i, ups);
                     _costs[i].text = Versus.Cost(i, ups) + (Versus.Cost(i, ups) == 1 ? " slot" : " slots") + (armor > 0 ? "  ·  " + armor + " armor" : "");
                 }
 
-                bool picked = _game.Picked.Value;
-                for (int i = 0; i < 3; i++)
+                int left = _game.PicksLeft.Value;
+                int mask = _game.PickedMask.Value;
+                _pickLabel.text = left > 0 ? "PICK " + (left == 1 ? "ONE MORE UPGRADE" : left + " UPGRADES") : "UPGRADES CHOSEN";
+                for (int i = 0; i < Versus.OfferCount; i++)
                 {
                     int id = _game.OfferAt(i);
                     _cards[i].gameObject.SetActive(id >= 0);
                     if (id < 0)
                         continue;
+                    bool taken = (mask & (1 << i)) != 0;
                     int level = Versus.Level(ups, (Versus.Upgrade)id);
-                    _cardText[i].text = "<b>" + Versus.UpgradeNames[id] + (level > 0 ? "  " + new string('I', Mathf.Min(level + 1, 5)) : "") + "</b>\n<size=22>" + Versus.UpgradeBlurbs[id] + "</size>";
-                    _cards[i].interactable = !picked;
+                    _cardText[i].text = (taken ? "<color=#FAC24C>TAKEN · </color>" : "") + "<b>" + Versus.UpgradeNames[id] + (level > 0 ? "  " + new string('I', Mathf.Min(level + 1, 5)) : "") + "</b>\n<size=22>" + Versus.UpgradeBlurbs[id] + "</size>";
+                    _cards[i].interactable = left > 0 && !taken;
+                    _cardImage[i].color = taken ? new Color(0.55f, 0.4f, 0.12f) : new Color(0.3f, 0.18f, 0.45f);
                 }
 
                 _ready.interactable = !_readySent;
@@ -296,7 +299,7 @@ namespace Titanica
             if (phase == VersusPhase.Battle && mage != null)
             {
                 float wait = mage.BoltReadyIn;
-                _boltText.text = wait > 0.05f ? "BOLT  ·  " + wait.ToString("0.0") : "<color=#C9A8FF>BOLT</color>  ·  left click";
+                _boltText.text = wait > 0.05f ? "LIGHTNING  ·  " + wait.ToString("0.0") : "<color=#C9A8FF>LIGHTNING</color>  ·  left click\n<size=18>blinds the titan</size>";
                 bool ready = _game.FireballReady.Value;
                 _fireText.text = ready ? "<color=#FFB040>FIREBALL READY</color>\n<size=20>right click · stuns the titan</size>" : "FIREBALL USED\n<size=20>back next round</size>";
                 _fireBack.color = ready ? new Color(0.45f, 0.16f, 0.05f, 0.92f) : UiKit.Ink;
@@ -324,11 +327,11 @@ namespace Titanica
         /// <summary>Last round's army is the starting point. Spare slots fill up with minions.</summary>
         void Fit()
         {
-            int ups = _game.Upgrades.Value;
+            long ups = _game.Upgrades.Value;
             int budget = _game.Slots;
             while (Versus.DraftCost(_army, ups) > budget)
             {
-                for (int k = 3; k >= 0; k--)
+                for (int k = _army.Length - 1; k >= 0; k--)
                 {
                     if (_army[k] > 0)
                     {
@@ -344,7 +347,7 @@ namespace Titanica
         void Send()
         {
             if (_game != null)
-                _game.DraftRpc(_army[0], _army[1], _army[2], _army[3]);
+                _game.DraftRpc(Versus.PackArmy(_army));
         }
 
         float _draftOpened = -10f;
@@ -359,7 +362,7 @@ namespace Titanica
         {
             if (JustOpened)
                 return;
-            if (_game == null || _game.Picked.Value)
+            if (_game == null || _game.PicksLeft.Value <= 0)
                 return;
             _game.PickUpgradeRpc(slot);
         }

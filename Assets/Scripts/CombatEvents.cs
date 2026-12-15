@@ -22,6 +22,11 @@ namespace Titanica
         public static event Action<int> JuggleDropped;
         /// <summary>A flying body took down another enemy. First is the projectile, second the one it hit.</summary>
         public static event Action<Enemy, Enemy> Bowled;
+        public static event Action<Enemy> WolfLatched;
+        public static event Action<Enemy> WolfShaken;
+        public static event Action Roared;
+        public static event Action<int> Leapt;
+        public static event Action BoulderThrown;
 
         public static void RaiseSlammed(int kills) => Slammed?.Invoke(kills);
         public static void RaiseHandSwapped() => HandSwapped?.Invoke();
@@ -35,5 +40,10 @@ namespace Titanica
         public static void RaiseJuggleHit(int count) => JuggleHit?.Invoke(count);
         public static void RaiseJuggleDropped(int count) => JuggleDropped?.Invoke(count);
         public static void RaiseBowled(Enemy projectile, Enemy hit) => Bowled?.Invoke(projectile, hit);
+        public static void RaiseWolfLatched(Enemy wolf) => WolfLatched?.Invoke(wolf);
+        public static void RaiseWolfShaken(Enemy wolf) => WolfShaken?.Invoke(wolf);
+        public static void RaiseRoared() => Roared?.Invoke();
+        public static void RaiseLeapt(int kills) => Leapt?.Invoke(kills);
+        public static void RaiseBoulderThrown() => BoulderThrown?.Invoke();
     }
 }

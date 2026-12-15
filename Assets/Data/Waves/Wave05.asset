@@ -12,18 +12,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f660675a0c454329b6486f78059ae82, type: 3}
   m_Name: Wave05
   m_EditorClassIdentifier: Assembly-CSharp::Titanica.WaveDefinition
-  banner: THE DEAD RISE
-  spawnInterval: 0.16
+  banner: THE EARTH GOLEM RISES
+  spawnInterval: 0.6
+  earthGolem: 1
   groups:
-  - prefab: {fileID: 1942896541892274232, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
-    count: 4
-    cluster: 1
-  - prefab: {fileID: 3838414944489347337, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
-    count: 4
-    cluster: 1
-  - prefab: {fileID: 4852381151277830082, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
-    count: 3
-    cluster: 1
-  - prefab: {fileID: 5132247626162215921, guid: 5d12a788808fd4b80a1036e1938b2ea0, type: 3}
-    count: 3
-    cluster: 1
+  - prefab: {fileID: 2237686214437614391, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
+    count: 6
+    cluster: 0
+  - prefab: {fileID: 6571554210401977344, guid: 5d12a788808fd4b80a1036e1938b2ea0, type: 3}
+    count: 2
+    cluster: 0

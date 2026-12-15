@@ -47,6 +47,34 @@ namespace Titanica
             }
         }
 
+        static Sprite _vignette;
+
+        /// <summary>Clear in the middle, solid at the edges. Tint it for screen-edge glows.</summary>
+        public static Sprite Vignette
+        {
+            get
+            {
+                if (_vignette != null)
+                    return _vignette;
+                const int size = 128;
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = (x + 0.5f) / size * 2f - 1f;
+                        float dy = (y + 0.5f) / size * 2f - 1f;
+                        float d = Mathf.Sqrt(dx * dx + dy * dy) / 1.41f;
+                        tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.SmoothStep(0.25f, 1f, d)));
+                    }
+                }
+
+                tex.Apply();
+                _vignette = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+                return _vignette;
+            }
+        }
+
         static Sprite _leftFade;
 
         /// <summary>Opaque on the left, clear on the right, with a soft ease. For washing behind a left-hand menu.</summary>

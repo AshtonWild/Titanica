@@ -14,10 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Titanica.WaveDefinition
   banner: MORE OF THEM
   spawnInterval: 0.36
+  earthGolem: 0
   groups:
-  - prefab: {fileID: 3838414944489347337, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
+  - prefab: {fileID: 2237686214437614391, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
     count: 5
     cluster: 0
-  - prefab: {fileID: 4852381151277830082, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
+  - prefab: {fileID: 2261933187690360814, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
     count: 4
     cluster: 0

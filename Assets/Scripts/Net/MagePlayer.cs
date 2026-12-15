@@ -6,9 +6,10 @@ using UnityEngine.InputSystem;
 namespace Titanica
 {
     /// <summary>
-    /// The second player: a small skeleton mage running around the titan's feet.
-    /// The owner moves it (NetworkTransform is owner-authoritative) and casts. The host decides when it gets squashed.
-    /// WASD runs, Space hops, mouse aims. Left click throws a bolt. Right click (or F) throws the round's one fireball.
+    /// The second player: a small skeleton mage riding a cloud above the titan. It cannot die;
+    /// a titan hit only sends the cloud tumbling. The owner moves it (NetworkTransform is owner-authoritative) and casts.
+    /// WASD flies, Space climbs, Shift sinks, mouse aims. Left click throws lightning (it blinds the titan).
+    /// Right click (or F) throws the round's one fireball.
     /// </summary>
     public class MagePlayer : NetworkBehaviour
     {
@@ -20,6 +21,10 @@ namespace Titanica
         public Transform model;
         public Transform staffTip;
         public float runSpeed = 8.5f;
+        public float flySpeed = 11f;
+        public float climbSpeed = 7f;
+        public float minAltitude = 2.5f;
+        public float maxAltitude = 30f;
         public float jumpSpeed = 8f;
         public float gravity = 24f;
         public float cameraDistance = 8f;
@@ -43,6 +48,9 @@ namespace Titanica
         float _cast;
         bool _cursorFree;
         Light _glow;
+        Vector3 _knock;
+        Transform _cloud;
+        float _tumble;
 
         struct Limb
         {
@@ -66,6 +74,7 @@ namespace Titanica
             _lastPos = transform.position;
             FindLimbs();
             AddGlow();
+            BuildCloud();
             Alive.OnValueChanged += OnAliveChanged;
             OnAliveChanged(true, Alive.Value);
 
@@ -198,29 +207,33 @@ namespace Titanica
                 stick = AutoSteer();
 
             Quaternion heading = Quaternion.Euler(0f, _yaw, 0f);
-            Vector3 wish = heading * new Vector3(stick.x, 0f, stick.y) * runSpeed;
+            Vector3 wish = heading * new Vector3(stick.x, 0f, stick.y) * flySpeed;
             if (wish.sqrMagnitude > 0.01f)
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(wish), 1f - Mathf.Exp(-12f * Time.deltaTime));
 
-            bool grounded = _controller != null && _controller.isGrounded;
-            if (grounded)
+            // The cloud floats: Space climbs, Shift or Ctrl sinks, and it holds its height in between.
+            float climb = 0f;
+            if (keys != null)
             {
-                _vertical = -2f;
-                if (keys != null && keys.spaceKey.wasPressedThisFrame)
-                    _vertical = jumpSpeed;
-            }
-            else
-            {
-                _vertical -= gravity * Time.deltaTime;
+                if (keys.spaceKey.isPressed) climb += 1f;
+                if (keys.leftShiftKey.isPressed || keys.leftCtrlKey.isPressed || keys.cKey.isPressed) climb -= 1f;
             }
 
-            Vector3 motion = wish + Vector3.up * _vertical;
+            float altitude = Altitude();
+            if (altitude < minAltitude && climb <= 0f)
+                climb = Mathf.Clamp01((minAltitude - altitude) * 0.8f);
+            if (altitude > maxAltitude && climb > 0f)
+                climb = 0f;
+            _vertical = Mathf.MoveTowards(_vertical, climb * climbSpeed, 24f * Time.deltaTime);
+
+            Vector3 motion = wish + Vector3.up * _vertical + _knock;
+            _knock = Vector3.MoveTowards(_knock, Vector3.zero, 18f * Time.deltaTime);
             motion += PushOffTitan();
             if (_controller != null && _controller.enabled)
                 _controller.Move(motion * Time.deltaTime);
 
             if (transform.position.y < -20f)
-                Teleport(game != null ? game.MageSpawnPoint() : Vector3.up, _yaw);
+                Teleport(game != null ? game.MageSpawnPoint() : Vector3.up * 6f, _yaw);
 
             if (_cursorFree || game == null)
                 return;
@@ -390,6 +403,74 @@ namespace Titanica
             Teleport(position, yaw);
         }
 
+        /// <summary>The titan swatted the cloud. It goes tumbling, then settles.</summary>
+        [Rpc(SendTo.Everyone)]
+        public void KnockRpc(Vector3 velocity)
+        {
+            _tumble = 1f;
+            if (IsOwner)
+            {
+                _knock += velocity;
+                _shake += Random.insideUnitSphere * 0.5f;
+            }
+        }
+
+        /// <summary>Height of the cloud over whatever is below it.</summary>
+        float Altitude()
+        {
+            Vector3 from = transform.position + Vector3.up * 0.5f;
+            foreach (RaycastHit hit in Physics.RaycastAll(from, Vector3.down, 80f, ~0, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider == _controller || hit.collider.attachedRigidbody != null)
+                    continue;
+                return hit.distance - 0.5f;
+            }
+
+            return transform.position.y;
+        }
+
+        // ---------- The cloud ----------
+
+        static Material _cloudMaterial;
+
+        void BuildCloud()
+        {
+            if (_cloudMaterial == null)
+            {
+                _cloudMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                _cloudMaterial.SetColor("_BaseColor", new Color(0.96f, 0.97f, 1f));
+                _cloudMaterial.SetFloat("_Smoothness", 0f);
+                _cloudMaterial.EnableKeyword("_EMISSION");
+                _cloudMaterial.SetColor("_EmissionColor", new Color(0.32f, 0.33f, 0.4f));
+            }
+
+            _cloud = new GameObject("Cloud").transform;
+            _cloud.SetParent(transform, false);
+            _cloud.localPosition = new Vector3(0f, -0.15f, 0f);
+            // A fat puff in the middle, smaller ones around it.
+            Vector4[] puffs =
+            {
+                new Vector4(0f, 0f, 0f, 1.9f),
+                new Vector4(0.95f, -0.05f, 0.3f, 1.3f),
+                new Vector4(-0.95f, -0.05f, -0.2f, 1.35f),
+                new Vector4(0.2f, -0.1f, 0.95f, 1.2f),
+                new Vector4(-0.3f, -0.05f, -0.95f, 1.25f),
+                new Vector4(0.7f, 0.25f, -0.6f, 0.9f),
+                new Vector4(-0.65f, 0.25f, 0.7f, 0.95f)
+            };
+            foreach (Vector4 p in puffs)
+            {
+                var puff = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Destroy(puff.GetComponent<Collider>());
+                puff.transform.SetParent(_cloud, false);
+                puff.transform.localPosition = new Vector3(p.x, p.y, p.z);
+                puff.transform.localScale = new Vector3(p.w, p.w * 0.55f, p.w);
+                var renderer = puff.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = _cloudMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
+
         // ---------- Everyone: procedural walk ----------
 
         void Animate()
@@ -401,7 +482,8 @@ namespace Titanica
             _lastPos = transform.position;
             delta.y = 0f;
             _speed = Mathf.Lerp(_speed, delta.magnitude / dt, 1f - Mathf.Exp(-10f * dt));
-            float move = Mathf.Clamp01(_speed / runSpeed);
+            // Legs stay still on the cloud; only the arms and body move.
+            float move = 0f;
             _gait += dt * (4f + 8f * move);
             _cast = Mathf.MoveTowards(_cast, 0f, dt * 3f);
 
@@ -416,8 +498,17 @@ namespace Titanica
             if (_armR != null)
                 _armR.localRotation = _armRRest * Quaternion.Euler(-90f * _cast + Mathf.Sin(_gait + Mathf.PI) * 18f * move, 0f, 0f);
 
+            // Riding, not walking: the cloud bobs and the mage sways on it.
+            float bob = Mathf.Sin(Time.time * 1.7f) * 0.12f;
+            _tumble = Mathf.MoveTowards(_tumble, 0f, dt * 1.2f);
+            if (_cloud != null)
+            {
+                _cloud.localPosition = new Vector3(0f, -0.15f + bob, 0f);
+                _cloud.localRotation = Quaternion.Euler(Mathf.Sin(Time.time * 1.1f) * 3f + _tumble * 25f * Mathf.Sin(Time.time * 14f), Time.time * 8f, 0f);
+            }
+
             if (model != null)
-                model.localPosition = new Vector3(0f, Mathf.Abs(Mathf.Sin(_gait)) * 0.12f * move, 0f);
+                model.localPosition = new Vector3(0f, 0.35f + bob, 0f);
             if (_glow != null)
                 _glow.intensity = 2.5f + _cast * 6f + Mathf.Sin(Time.time * 5f) * 0.4f;
         }

@@ -68,6 +68,26 @@ namespace Titanica
         public bool IsAlive => _alive;
         public bool IsKnocked => _alive && _strength < 0.5f;
         public bool IsHeld => _held;
+
+        /// <summary>Cowering from the titan's roar: rooted to the spot and shaking.</summary>
+        public bool IsFrightened => _alive && Time.time < _fearUntil;
+        float _fearUntil;
+        bool _fearStopped;
+
+        /// <summary>The roar. It stops in its tracks and trembles until it wears off.</summary>
+        public void Frighten(float seconds)
+        {
+            if (!_alive || Remote || seconds <= 0f)
+                return;
+            _fearUntil = Mathf.Max(_fearUntil, Time.time + seconds * UnityEngine.Random.Range(0.85f, 1.15f));
+            _inRange = false;
+            _fearStopped = true;
+            if (_agent != null && _agent.enabled && _agent.isOnNavMesh)
+            {
+                _agent.isStopped = true;
+                _agent.velocity = Vector3.zero;
+            }
+        }
         /// <summary>Where the body actually is. After a knock it can be metres from the agent.</summary>
         public Vector3 BodyPosition => _hips != null ? _hips.position : transform.position;
         public event Action Died;
@@ -436,6 +456,15 @@ namespace Titanica
             if (_down)
                 return;
 
+            if (IsFrightened)
+                return;
+            if (_fearStopped)
+            {
+                _fearStopped = false;
+                if (_agent.enabled && _agent.isOnNavMesh)
+                    _agent.isStopped = false;
+            }
+
             if (peaceful)
             {
                 Wander();
@@ -581,6 +610,13 @@ namespace Titanica
             float noise = Mathf.PerlinNoise(_wobbleSeed, Time.time * 0.7f) - 0.5f;
             float roll = Mathf.Sin(_gaitPhase) * 7f * move + noise * 6f;
             float lean = 9f * move + Mathf.Sin(_attackT * Mathf.PI) * 18f;
+            if (IsFrightened)
+            {
+                // Knees knocking: a fast shiver, leaning back away from the titan.
+                roll += Mathf.Sin(Time.time * 52f + _wobbleSeed) * 9f;
+                lean += Mathf.Sin(Time.time * 41f + _wobbleSeed * 2f) * 5f - 14f;
+                bob += Mathf.Abs(Mathf.Sin(Time.time * 30f)) * 0.03f;
+            }
 
             // The whole standing pose pivots around the root as one frame: waddle, lean, bob.
             Vector3 pivot = transform.position + transform.rotation * _hipOffset + Vector3.up * (bob + 0.04f);

@@ -31,6 +31,34 @@ namespace Titanica
         public float kickForce = 7f;
 
         public bool IsAlive => !_dead;
+
+        /// <summary>Rage and the Long Legs card speed the walk up.</summary>
+        public float SpeedMultiplier { get; set; } = 1f;
+        /// <summary>Incoming damage is multiplied by this (Stone Skin lowers it).</summary>
+        public float DamageTaken { get; set; } = 1f;
+        /// <summary>Walking through enemies kills them instead of bowling them over (rage).</summary>
+        public bool Trample { get; set; }
+
+        /// <summary>Mid-leap. No walking, and nothing can latch on.</summary>
+        public bool Airborne { get; private set; }
+
+        /// <summary>0 to 1: how washed out the view is from the mage's lightning.</summary>
+        public float Blindness { get; private set; }
+        /// <summary>A short scene the player watches, like the roar: no walking, looking or hands until it ends.</summary>
+        public bool Cinematic { get; set; }
+
+        Vector3 _shove;
+
+        /// <summary>Pushed bodily, like the earth golem shoving him back. Slides him and fades out.</summary>
+        public void Shove(Vector3 velocity)
+        {
+            velocity.y = 0f;
+            _shove += velocity;
+        }
+        float _blindHold;
+
+        /// <summary>A landing or other big hit that is not a hand: shake, dust and a boom. The host passes it on.</summary>
+        public event Action<Vector3> BigImpact;
         public float Health => _health;
         public float Health01 => maxHealth <= 0f ? 0f : _health / maxHealth;
 
@@ -87,6 +115,11 @@ namespace Titanica
         void Awake()
         {
             Instance = this;
+            // The scene reference has been known to come unhooked; the camera is always a child.
+            if (battleCamera == null)
+                battleCamera = GetComponentInChildren<BattleCamera>(true);
+            if (GetComponent<TitanPowers>() == null)
+                gameObject.AddComponent<TitanPowers>();
             _health = maxHealth;
             _controller = GetComponent<CharacterController>();
             _yaw = transform.eulerAngles.y;
@@ -167,6 +200,26 @@ namespace Titanica
                 return;
             }
 
+            if (_blindHold > 0f)
+                _blindHold -= Time.deltaTime;
+            else
+                Blindness = Mathf.MoveTowards(Blindness, 0f, Time.deltaTime * 0.55f);
+
+            if (_shove.sqrMagnitude > 0.01f)
+            {
+                float dt = Time.deltaTime;
+                if (!_dead && !Airborne)
+                {
+                    if (_controller != null && _controller.enabled)
+                        _controller.Move((_shove + Vector3.down * 3f) * dt);
+                    else
+                        transform.position += _shove * dt;
+                    ClampToField();
+                }
+
+                _shove = Vector3.MoveTowards(_shove, Vector3.zero, 30f * dt);
+            }
+
             bool dazed = IsStunned;
             if (leftHand != null)
                 leftHand.Dazed = dazed;
@@ -186,7 +239,7 @@ namespace Titanica
             if (rightHand != null)
                 rightHand.SetGroundPoint(ground);
 
-            if (_dead || _active == null || GameMode.InMenu || GameMode.TitanIsBot || dazed)
+            if (_dead || _active == null || GameMode.InMenu || GameMode.TitanIsBot || dazed || GiantCards.Open || Cinematic)
                 return;
 
             // A click after alt-tab or Escape only grabs the mouse again. It should not also slam.
@@ -229,6 +282,12 @@ namespace Titanica
 
         void LookAndMove()
         {
+            if (Cinematic)
+            {
+                PlanarSpeed = 0f;
+                return;
+            }
+
             if (Cursor.lockState == CursorLockMode.Locked)
             {
                 Vector2 look = _look.ReadValue<Vector2>();
@@ -250,13 +309,18 @@ namespace Titanica
 
             // One heading. Movement reads this body's forward, which is +Z after the yaw.
             transform.rotation = Quaternion.Euler(0f, _yaw, 0f);
+            if (Airborne || GiantCards.Open)
+            {
+                PlanarSpeed = 0f;
+                return;
+            }
 
             Vector2 stick = _move.ReadValue<Vector2>() + _arrows.ReadValue<Vector2>();
             if (stick.sqrMagnitude > 1f)
                 stick.Normalize();
 
             Vector3 wish = transform.right * stick.x + transform.forward * stick.y;
-            Vector3 motion = wish * moveSpeed;
+            Vector3 motion = wish * moveSpeed * SpeedMultiplier;
             if (_controller != null && _controller.enabled)
             {
                 motion.y = _controller.isGrounded ? -3f : -18f;
@@ -268,7 +332,7 @@ namespace Titanica
             else
             {
                 transform.position += motion * Time.deltaTime;
-                PlanarSpeed = wish.magnitude * moveSpeed;
+                PlanarSpeed = wish.magnitude * moveSpeed * SpeedMultiplier;
             }
 
             ClampToField();
@@ -278,6 +342,8 @@ namespace Titanica
         void DemoMove()
         {
             float dt = Time.deltaTime;
+            if (Airborne)
+                return;
             Vector3 face = DemoFace - transform.position;
             face.y = 0f;
             if (face.sqrMagnitude > 0.01f)
@@ -287,7 +353,7 @@ namespace Titanica
             Vector3 go = DemoGoal - transform.position;
             go.y = 0f;
             Vector3 wish = go.magnitude > 0.6f ? go.normalized * Mathf.Clamp01(go.magnitude / 3f) : Vector3.zero;
-            Vector3 motion = wish * moveSpeed * 0.75f;
+            Vector3 motion = wish * moveSpeed * 0.75f * SpeedMultiplier;
             if (_controller != null && _controller.enabled)
             {
                 motion.y = _controller.isGrounded ? -3f : -18f;
@@ -337,7 +403,10 @@ namespace Titanica
                 if (enemy == null || !enemy.IsAlive || enemy.IsKnocked)
                     continue;
                 Vector3 from = transform.position - transform.forward * 1.5f + Vector3.up * 0.1f;
-                enemy.Knock(from, kickForce + PlanarSpeed * 0.6f, kickRadius + 4f, 1.4f, 1.4f);
+                if (Trample)
+                    enemy.Smash(from, kickForce * 2.5f + PlanarSpeed, kickRadius + 4f, 1.6f);
+                else
+                    enemy.Knock(from, kickForce + PlanarSpeed * 0.6f, kickRadius + 4f, 1.4f, 1.4f);
             }
         }
 
@@ -434,16 +503,28 @@ namespace Titanica
 
         public void ApplyDamage(float amount)
         {
+            ApplyDamage(amount, false);
+        }
+
+        /// <summary>Bleeding: the health goes, but no shake or flash on every tick.</summary>
+        public void Bleed(float amount)
+        {
+            ApplyDamage(amount, true);
+        }
+
+        void ApplyDamage(float amount, bool quiet)
+        {
             // The title-screen giant can't be hurt; the practice bot can.
             if (_dead || amount <= 0f || (DemoActive && GameMode.InMenu))
                 return;
 
+            amount *= DamageTaken;
             _health = Mathf.Max(0f, _health - amount);
-            Damaged?.Invoke(amount);
+            Damaged?.Invoke(quiet ? 0f : amount);
             // The body is mostly out of view in first person, so the hit has to reach the camera.
-            if (battleCamera != null)
+            if (!quiet && battleCamera != null)
                 battleCamera.Shake(Mathf.Clamp(amount * 0.025f, 0.12f, 0.4f));
-            if (_bodyMat != null)
+            if (!quiet && _bodyMat != null)
                 StartCoroutine(FlashBody());
 
             if (_health <= 0f)
@@ -456,12 +537,71 @@ namespace Titanica
             }
         }
 
+        /// <summary>The mage's lightning. Each strike washes the view out a bit more; it clears in a couple of seconds.</summary>
+        public void Blind(float amount)
+        {
+            if (_dead || amount <= 0f)
+                return;
+            Blindness = Mathf.Min(0.88f, Blindness + amount);
+            _blindHold = 0.5f;
+        }
+
+        /// <summary>
+        /// Leaps to target in a smooth arc and calls landed at the bottom. The view rises and falls
+        /// with the body but never rolls.
+        /// </summary>
+        public void Leap(Vector3 target, float seconds, float height, Action<Vector3> landed)
+        {
+            if (_dead || Airborne)
+                return;
+            StartCoroutine(LeapRoutine(target, seconds, height, landed));
+        }
+
+        IEnumerator LeapRoutine(Vector3 target, float seconds, float height, Action<Vector3> landed)
+        {
+            Airborne = true;
+            if (_controller != null)
+                _controller.enabled = false;
+            Vector3 start = transform.position;
+            target.x = Mathf.Clamp(target.x, -fieldHalfExtent, fieldHalfExtent);
+            target.z = Mathf.Clamp(target.z, -fieldHalfExtent, fieldHalfExtent);
+            target.y = start.y;
+            float t = 0f;
+            while (t < 1f && !_dead)
+            {
+                t = Mathf.Min(1f, t + Time.deltaTime / seconds);
+                // Ease the horizontal so take-off and landing are soft; the height is a plain parabola.
+                float along = t * t * (3f - 2f * t);
+                Vector3 p = Vector3.Lerp(start, target, along);
+                p.y = start.y + 4f * height * t * (1f - t);
+                transform.position = p;
+                PlanarSpeed = 0f;
+                yield return null;
+            }
+
+            if (_controller != null)
+                _controller.enabled = true;
+            Airborne = false;
+            Impact(transform.position + transform.forward * 1.2f);
+            landed?.Invoke(transform.position);
+        }
+
+        /// <summary>A big hit that is not a hand: shake, dust and a boom, and the host tells the mage.</summary>
+        public void Impact(Vector3 point)
+        {
+            OnImpact(point);
+            if (battleCamera != null)
+                battleCamera.Shake(0.6f);
+            BigImpact?.Invoke(point);
+        }
+
         void OnImpact(Vector3 point)
         {
             if (battleCamera != null)
                 battleCamera.Shake(0.45f);
             if (dust != null)
                 dust.PlayAt(point);
+            GameAudio.Boom(point);
         }
 
         void OnApplicationFocus(bool focus)
@@ -470,7 +610,7 @@ namespace Titanica
                 LockCursor();
         }
 
-        static void LockCursor()
+        public static void LockCursor()
         {
             // The menu and the mage both want the mouse for themselves.
             if (GameMode.InMenu || GameMode.CursorFree || GameMode.TitanIsBot || (Instance != null && Instance.Puppet))

@@ -14,7 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Titanica.WaveDefinition
   banner: THE FIELD STIRS
   spawnInterval: 0.42
+  earthGolem: 0
   groups:
-  - prefab: {fileID: 3838414944489347337, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
+  - prefab: {fileID: 2237686214437614391, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
     count: 6
     cluster: 0

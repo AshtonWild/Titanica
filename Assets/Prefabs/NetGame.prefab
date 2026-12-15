@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &1351455617092844844
+--- !u!1 &2884944163587158530
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,9 +8,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 265833629275955657}
-  - component: {fileID: 1885971018313507282}
-  - component: {fileID: 1945755886132730603}
+  - component: {fileID: 408324535670148065}
+  - component: {fileID: 1644682650010850322}
+  - component: {fileID: 5915302185320557407}
   m_Layer: 0
   m_Name: NetGame
   m_TagString: Untagged
@@ -18,13 +18,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &265833629275955657
+--- !u!4 &408324535670148065
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1351455617092844844}
+  m_GameObject: {fileID: 2884944163587158530}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -33,13 +33,13 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1885971018313507282
+--- !u!114 &1644682650010850322
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1351455617092844844}
+  m_GameObject: {fileID: 2884944163587158530}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
@@ -60,13 +60,13 @@ MonoBehaviour:
   AutoObjectParentSync: 1
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
---- !u!114 &1945755886132730603
+--- !u!114 &5915302185320557407
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1351455617092844844}
+  m_GameObject: {fileID: 2884944163587158530}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: c6f5fb6e4d6984ad0b4735cae1cab4f5, type: 3}
@@ -74,8 +74,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Titanica.NetGame
   ShowTopMostFoldoutHeaderGroup: 1
   unitPrefabs:
-  - {fileID: 3838414944489347337, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
-  - {fileID: 4852381151277830082, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
-  - {fileID: 1942896541892274232, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
-  - {fileID: 1942896541892274232, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
-  magePrefab: {fileID: 998976477165095687, guid: 37b5be5ce17a54284b2283e06ce0df94, type: 3}
+  - {fileID: 2237686214437614391, guid: 22b093cb767534a6c80cce6ddc1e2652, type: 3}
+  - {fileID: 2261933187690360814, guid: c488f616fd91e4e83b7684e3661aa666, type: 3}
+  - {fileID: 7790360525835992370, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
+  - {fileID: 7790360525835992370, guid: bd0244cc5330f4d7dbd3be471f26754b, type: 3}
+  - {fileID: 5295939370364305395, guid: b627a9692f6f645e2900eb8c06da5b17, type: 3}
+  - {fileID: 8205914704150909138, guid: 48e889c7f94b1481fa01b9eafad65da8, type: 3}
+  magePrefab: {fileID: 9154219141865127467, guid: 37b5be5ce17a54284b2283e06ce0df94, type: 3}

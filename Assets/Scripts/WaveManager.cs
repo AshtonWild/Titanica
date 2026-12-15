@@ -29,6 +29,19 @@ namespace Titanica
         [Tooltip("Hold the first wave until Begin() is called, so the tutorial can finish first.")]
         public bool waitForBegin;
 
+        [Tooltip("Sent in by the Werewolf Night curse.")]
+        public Enemy werewolfPrefab;
+        [Tooltip("The earth golem boss: the model and its animator controller.")]
+        public GameObject earthGolemModel;
+        public RuntimeAnimatorController earthGolemAnimator;
+        [Tooltip("Share of the titan's health given back after every cleared wave.")]
+        public float roundHeal = 0.1f;
+
+        [Tooltip("The most foes on the field at once. A Goblin Horde waits at the gate for room.")]
+        public int maxAlive = 40;
+        [Tooltip("Deal the goblin cards after each cleared wave.")]
+        public bool dealCards = true;
+
         public int WaveNumber { get; private set; }
         public bool HasBegun => _begun || !waitForBegin;
         public int FoesLeft => _pending + _alive;
@@ -39,6 +52,7 @@ namespace Titanica
         int _pending;
         int _alive;
         float _multiplier = 1f;
+        int _curse = 1;
         int _index;
         int _cycle;
         bool _begun;
@@ -75,7 +89,17 @@ namespace Titanica
 
                 WaveDefinition wave = waves[_index];
                 WaveNumber = _cycle * waves.Count + _index + 1;
-                WaveAnnounced?.Invoke(WaveNumber, wave != null ? wave.banner : "");
+                GiantCards.ConsumeCurses(out _curse, out int wolves);
+                string banner = wave != null ? wave.banner : "";
+                if (_curse > 1)
+                    banner = "GOBLIN HORDE!  " + _curse + "X THE ENEMIES";
+                else if (wolves > 0)
+                    banner = "WEREWOLF NIGHT!";
+                WaveAnnounced?.Invoke(WaveNumber, banner);
+                if (wolves > 0 && werewolfPrefab != null)
+                    StartCoroutine(SpawnWolves(wolves));
+                if (wave != null && wave.earthGolem)
+                    SpawnEarthGolem();
                 yield return Spawn(wave);
 
                 while (FoesLeft > 0)
@@ -93,7 +117,40 @@ namespace Titanica
                     _multiplier = Mathf.Min(2.6f, _multiplier + loopGrowth);
                 }
 
-                yield return new WaitForSeconds(breakSeconds);
+                // Every cleared wave gives some health back.
+                if (TitanController.Instance != null && TitanController.Instance.IsAlive)
+                    TitanPowers.Instance?.HealPercent(roundHeal, "WAVE CLEARED");
+
+                yield return new WaitForSeconds(breakSeconds * 0.5f);
+                if (dealCards && TitanController.Instance != null && TitanController.Instance.IsAlive)
+                {
+                    GiantCards.Deal(true);
+                    while (GiantCards.Open)
+                        yield return null;
+                }
+
+                yield return new WaitForSeconds(breakSeconds * 0.5f);
+            }
+        }
+
+        IEnumerator SpawnWolves(int count)
+        {
+            _pending += count;
+            FoesChanged?.Invoke(FoesLeft);
+            var group = new WaveDefinition.SpawnGroup { prefab = werewolfPrefab, count = count };
+            for (int i = 0; i < count; i++)
+            {
+                yield return new WaitForSeconds(1.2f);
+                Transform gate = PickGate();
+                if (gate != null)
+                {
+                    SpawnAtGate(group, gate);
+                }
+                else
+                {
+                    _pending--;
+                    FoesChanged?.Invoke(FoesLeft);
+                }
             }
         }
 
@@ -122,6 +179,8 @@ namespace Titanica
                 Transform gate = PickGate();
                 for (int i = 0; i < count; i++)
                 {
+                    while (_alive >= maxAlive)
+                        yield return null;
                     if (gate != null)
                     {
                         SpawnAtGate(group, gate);
@@ -186,9 +245,33 @@ namespace Titanica
             FoesChanged?.Invoke(FoesLeft);
         }
 
+        /// <summary>The boss climbs out of the ground between the castle and the titan, a fair walk away.</summary>
+        void SpawnEarthGolem()
+        {
+            Vector3 titanPos = titan != null ? titan.position : Vector3.zero;
+            Transform gate = PickGate();
+            Vector3 from = gate != null ? gate.position : titanPos + Vector3.forward * 40f;
+            Vector3 toward = titanPos - from;
+            toward.y = 0f;
+            if (toward.sqrMagnitude < 0.01f)
+                toward = Vector3.back;
+            Vector3 pos = from + toward.normalized * Mathf.Min(12f, toward.magnitude * 0.5f);
+            if (FlatDistance(pos, titanPos) < 24f)
+                pos = titanPos - toward.normalized * 24f;
+            if (NavMesh.SamplePosition(pos, out var hit, 12f, NavMesh.AllAreas))
+                pos = hit.position;
+
+            EarthGolem golem = EarthGolem.Spawn(pos, Quaternion.LookRotation(toward.normalized), earthGolemModel, earthGolemAnimator);
+            if (golem == null)
+                return;
+            golem.Died += OnEnemyDied;
+            _alive++;
+            FoesChanged?.Invoke(FoesLeft);
+        }
+
         int GroupCount(WaveDefinition.SpawnGroup group)
         {
-            return Mathf.Max(1, Mathf.RoundToInt(group.count * _multiplier));
+            return Mathf.Max(1, Mathf.RoundToInt(group.count * _multiplier)) * _curse;
         }
 
         static float FlatDistance(Vector3 a, Vector3 b)

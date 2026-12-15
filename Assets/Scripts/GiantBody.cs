@@ -21,13 +21,18 @@ namespace Titanica
         public float kneeDegrees = 40f;
         public float cycleSeconds = 1.05f;
 
+        /// <summary>0 to 1: the titan throws his head back and roars. Set by RoarFX.</summary>
+        public float Roar01 { get; set; }
+        /// <summary>The visible rig's head, for the roar's mouth.</summary>
+        public Transform Head { get; private set; }
+
         class Rig
         {
             public Transform Root;
             public Vector3 RootHome;
             public readonly List<Transform> Bones = new List<Transform>();
             public readonly List<Quaternion> Rest = new List<Quaternion>();
-            public Transform ThighL, ThighR, ShinL, ShinR, Spine, Chest;
+            public Transform ThighL, ThighR, ShinL, ShinR, Spine, Chest, Neck, HeadBone;
         }
 
         readonly List<Rig> _rigs = new List<Rig>();
@@ -53,6 +58,10 @@ namespace Titanica
                 rig.ShinR = Track(rig, "leg_stretch.r");
                 rig.Spine = Track(rig, "spine_01.x");
                 rig.Chest = Track(rig, "spine_03.x");
+                rig.Neck = Track(rig, "neck.x");
+                rig.HeadBone = Track(rig, "head.x");
+                if (i == 0)
+                    Head = rig.HeadBone;
                 _rigs.Add(rig);
 
                 if (i == 0)
@@ -158,6 +167,17 @@ namespace Titanica
                 Turn(rig.Spine, roll, forward);
                 Turn(rig.Spine, _sway, right);
                 Turn(rig.Chest, breathe - Mathf.Sin(_phase * 2f) * 1.5f * _move, right);
+
+                if (Roar01 > 0.001f)
+                {
+                    // Chest out, head back, and a shudder through the neck at the top of the scream.
+                    float roar = Roar01 * Roar01 * (3f - 2f * Roar01);
+                    float shudder = Mathf.Sin(Time.time * 47f) * 1.6f * roar;
+                    Turn(rig.Spine, -8f * roar, right);
+                    Turn(rig.Chest, -12f * roar, right);
+                    Turn(rig.Neck, -16f * roar + shudder, right);
+                    Turn(rig.HeadBone, -20f * roar, right);
+                }
 
                 // The model root sits directly under the titan, so this offset is in metres.
                 float bob = Mathf.Abs(Mathf.Cos(_phase)) * 0.18f * _move;

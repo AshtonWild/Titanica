@@ -12,6 +12,9 @@ namespace Titanica
         public string banner;
 
         public float spawnInterval = 0.4f;
+
+        [Tooltip("The earth golem boss rises out of the ground for this wave (solo).")]
+        public bool earthGolem;
         public List<SpawnGroup> groups = new List<SpawnGroup>();
 
         [Serializable]

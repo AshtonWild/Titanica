@@ -79,6 +79,8 @@ namespace Titanica
         public static void Burst(Vector3 point, Enemy.GoreKind kind, float intensity, Vector3 push = default)
         {
             Get().Spray(point, kind, intensity, push);
+            if (kind == Enemy.GoreKind.Bones)
+                GameAudio.Bones(point);
             Sprayed?.Invoke(point, kind, intensity, push);
         }
 
@@ -746,7 +748,7 @@ namespace Titanica
         }
 
         /// <summary>A soft round puff, a little lumpy so dust clouds don't look like stacked discs.</summary>
-        static Texture2D SoftTexture(int size)
+        internal static Texture2D SoftTexture(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             float half = size * 0.5f;
@@ -778,7 +780,7 @@ namespace Titanica
             return mat;
         }
 
-        static Material SoftParticleMaterial(Texture2D soft, bool additive)
+        internal static Material SoftParticleMaterial(Texture2D soft, bool additive)
         {
             Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
             var mat = new Material(shader != null ? shader : Shader.Find("Sprites/Default"));

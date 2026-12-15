@@ -87,15 +87,21 @@ namespace Titanica
             Enemy rogue = BuildSkeleton("SkeletonRogue", "Skeleton_Rogue", bounce, "Skeleton_Axe", "Skeleton_Shield_Small_A");
             Enemy mage = BuildSkeleton("SkeletonMage", "Skeleton_Mage", bounce, "Skeleton_Staff", null);
             Enemy minion = BuildSkeleton("SkeletonMinion", "Skeleton_Minion", bounce, "Skeleton_Blade", "Skeleton_Shield_Small_B");
+            Enemy werewolf = BuildMonster("Werewolf", "Monster26_FreeTrial/Prefab/Monster26_01", bounce, 6.6f, 26f, 0f, 3.2f, 1f, 0.35f, 1.8f, 1.1f, 0);
+            Enemy golem = BuildMonster("Golem", "Monster35_FreeTrial/Prefab/Monster35_01", bounce, 2.3f, 60f, 14f, 4.6f, 1.6f, 0.6f, 2.4f, 1.5f, 3);
 
             WaveDefinition[] waves =
             {
                 Wave("Wave01", "THE FIELD STIRS", 0.42f, Group(minion, 6, false)),
                 Wave("Wave02", "MORE OF THEM", 0.36f, Group(minion, 5, false), Group(rogue, 4, false)),
-                Wave("Wave03", "THEY BROUGHT STEEL", 0.34f, Group(warrior, 4, false), Group(rogue, 4, false)),
-                Wave("Wave04", "THE CHARGE", 0.3f, Group(warrior, 5, false), Group(mage, 3, false)),
-                Wave("Wave05", "THE DEAD RISE", 0.16f, Group(warrior, 4, true), Group(minion, 4, true), Group(rogue, 3, true), Group(mage, 3, true)),
-                Wave("Wave06", "EVERYTHING AT ONCE", 0.24f, Group(minion, 4, false), Group(warrior, 4, false), Group(rogue, 3, false), Group(mage, 3, false))
+                Wave("Wave03", "THE PACK HUNTS", 0.5f, Group(minion, 4, false), Group(werewolf, 2, false)),
+                Wave("Wave04", "THEY BROUGHT STEEL", 0.34f, Group(warrior, 4, false), Group(rogue, 4, false)),
+                Boss(Wave("Wave05", "THE EARTH GOLEM RISES", 0.6f, Group(minion, 6, false), Group(mage, 2, false))),
+                Wave("Wave06", "THE CHARGE", 0.3f, Group(warrior, 5, false), Group(mage, 3, false), Group(werewolf, 2, false)),
+                Wave("Wave07", "THE DEAD RISE", 0.16f, Group(warrior, 4, true), Group(minion, 4, true), Group(rogue, 3, true), Group(mage, 3, true)),
+                Wave("Wave08", "FANG AND STONE", 0.35f, Group(werewolf, 4, false), Group(golem, 2, false), Group(rogue, 4, false)),
+                Wave("Wave09", "THE MOUNTAIN WALKS", 0.4f, Group(golem, 2, false), Group(minion, 6, false), Group(werewolf, 2, false)),
+                Boss(Wave("Wave10", "EVERYTHING AT ONCE", 0.24f, Group(minion, 4, false), Group(warrior, 4, false), Group(rogue, 3, false), Group(mage, 3, false), Group(werewolf, 3, false), Group(golem, 1, false)))
             };
 
             var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -139,10 +145,22 @@ namespace Titanica
             waveManager.spawnPoints = gate != null ? new[] { gate } : new Transform[0];
             // Pip's tutorial opens the gates.
             waveManager.waitForBegin = true;
+            waveManager.werewolfPrefab = werewolf;
+            // The earth golem boss: the floating-rock golem from the monster pack, with its own idle and walk.
+            // Its mesh must be readable: flicked-off parts are cut out of it at runtime.
+            if (AssetImporter.GetAtPath("Assets/Stylized3DMonster/Monster36_FreeTrial/Monster36.fbx") is ModelImporter golemImporter && !golemImporter.isReadable)
+            {
+                golemImporter.isReadable = true;
+                golemImporter.SaveAndReimport();
+            }
+            waveManager.earthGolemModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Stylized3DMonster/Monster36_FreeTrial/Prefab/Monster36_01.prefab");
+            waveManager.earthGolemAnimator = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>("Assets/Stylized3DMonster/Monster36_FreeTrial/Anim/Monster36_AC.controller");
+            if (waveManager.earthGolemModel == null)
+                Debug.LogWarning("Monster36 (earth golem) not found. Import the Stylized 3D Monster pack.");
 
             new GameObject("GoreFX").AddComponent<GoreFX>();
             BuildHud(display, body, shadowMat, titan, waveManager, minion);
-            BuildOnline(display, body, minion, rogue, warrior, tiger);
+            BuildOnline(display, body, minion, rogue, warrior, werewolf, golem, tiger);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             if (AssetDatabase.LoadAssetAtPath<Object>(NavPath) != null)
@@ -411,14 +429,14 @@ namespace Titanica
         // ---------- Online ----------
 
         /// <summary>The menu, the NetGame hub and the mage player. The NetworkManager itself is made at runtime by NetBoot.</summary>
-        static void BuildOnline(TMP_FontAsset display, TMP_FontAsset body, Enemy minion, Enemy rogue, Enemy warrior, Enemy tiger)
+        static void BuildOnline(TMP_FontAsset display, TMP_FontAsset body, Enemy minion, Enemy rogue, Enemy warrior, Enemy werewolf, Enemy golem, Enemy tiger)
         {
             GameObject mage = BuildMagePrefab();
 
             var hub = new GameObject("NetGame");
             hub.AddComponent<NetworkObject>();
             var game = hub.AddComponent<NetGame>();
-            game.unitPrefabs = new[] { minion, rogue, warrior, warrior };
+            game.unitPrefabs = new[] { minion, rogue, warrior, warrior, werewolf, golem };
             game.magePrefab = mage;
             const string hubPath = "Assets/Prefabs/NetGame.prefab";
             ReplaceAsset(hubPath);
@@ -926,6 +944,14 @@ namespace Titanica
             return text;
         }
 
+        /// <summary>Marks a wave as an earth golem boss wave. Saved by the Wave asset already in the list.</summary>
+        static WaveDefinition Boss(WaveDefinition wave)
+        {
+            wave.earthGolem = true;
+            EditorUtility.SetDirty(wave);
+            return wave;
+        }
+
         static WaveDefinition Wave(string file, string banner, float interval, params WaveDefinition.SpawnGroup[] groups)
         {
             var wave = ScriptableObject.CreateInstance<WaveDefinition>();
@@ -1236,6 +1262,27 @@ namespace Titanica
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             return prefab.GetComponent<Enemy>();
+        }
+
+        /// <summary>
+        /// A monster from the Stylized 3D Monster pack, made into a wobbly ragdoll like the animals.
+        /// The werewolf also gets the latch-on behaviour.
+        /// </summary>
+        static Enemy BuildMonster(string name, string prefab, PhysicsMaterial bounce, float speed, float health, float damage, float range, float interval, float agentRadius, float agentHeight, float scale, int armor)
+        {
+            Enemy enemy = BuildAssetEnemy(name, "Assets/Stylized3DMonster/" + prefab + ".prefab", bounce, speed, health, damage, range, interval, agentRadius, agentHeight);
+            if (enemy == null)
+                return null;
+
+            string path = AssetDatabase.GetAssetPath(enemy);
+            GameObject root = PrefabUtility.LoadPrefabContents(path);
+            root.transform.localScale = Vector3.one * scale;
+            root.GetComponent<Enemy>().armor = armor;
+            if (name == "Werewolf")
+                root.AddComponent<Werewolf>();
+            PrefabUtility.SaveAsPrefabAsset(root, path);
+            PrefabUtility.UnloadPrefabContents(root);
+            return AssetDatabase.LoadAssetAtPath<Enemy>(path);
         }
 
         static Enemy BuildSkeleton(string name, string characterFile, PhysicsMaterial bounce, string rightWeapon, string leftWeapon)
